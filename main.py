@@ -346,7 +346,7 @@ def suitability_score(name, rain, low_temp, high_temp, wind=None):
 
 # 날씨 기반 여행 준비물 추천 알고리즘
 # 여러 기상 조건을 독립적으로 검사하고 중복 준비물을 제거한다.
-def recommend_packing(rain, low, high, wind=None):
+def recommend_packing(rain, low, high, wind=None, category="야외 중심"):
     items = []
     if rain is not None:
         if rain >= 60:
@@ -364,6 +364,13 @@ def recommend_packing(rain, low, high, wind=None):
         items.append("방풍 재킷")
     if low is not None and high is not None and high - low >= 10:
         items.append("가벼운 겉옷")
+    # 관광지 유형에 따라 기본 준비물을 추가한다.
+    if category == "실내 중심":
+        items.extend(["입장권 또는 예약 확인서", "가벼운 겉옷"])
+    elif category == "실내·야외 혼합":
+        items.extend(["편한 신발", "물", "가벼운 겉옷"])
+    else:
+        items.extend(["편한 신발", "물"])
     return list(dict.fromkeys(items))
 
 
@@ -577,12 +584,13 @@ try:
     st.divider()
     st.subheader("🎒 날씨 기반 여행 준비물 추천")
     packing_items = recommend_packing(
-        today_rain,
-        daily["temperature_2m_min"][0],
-        daily["temperature_2m_max"][0],
-        current.get("wind_speed_10m")
+        rain, low, high, wind, place_category(place_name)
     )
-    st.caption("오늘의 현지 기온·강수확률 및 현재 풍속 기준")
+    st.caption(f"추천 기준: {daily['time'][chosen_day]} · {place_category(place_name)}")
+    if chosen_day != 0:
+        st.caption("미래 날짜는 기온과 강수확률 예보를 반영하며 현재 풍속은 제외합니다.")
+    else:
+        st.caption("오늘의 기온·강수확률 예보와 현재 풍속을 반영합니다.")
     if packing_items:
         st.write("**추천 준비물:** " + ", ".join(packing_items))
     else:
