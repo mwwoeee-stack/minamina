@@ -6,9 +6,13 @@
 import csv
 import html
 from datetime import datetime, timedelta
-from io import StringIO
+from io import StringIO, BytesIO
 from itertools import permutations
 from math import factorial
+
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from openpyxl.utils import get_column_letter
 
 import folium
 import requests
@@ -110,6 +114,37 @@ def csv_bytes(rows):
     writer.writeheader()
     writer.writerows(rows)
     return ("\ufeff" + output.getvalue()).encode("utf-8")
+
+
+def xlsx_bytes(rows):
+    """여행 일정표를 서식이 적용된 엑셀 파일로 생성한다."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "여행 일정표"
+    headers = list(rows[0])
+    ws.append(headers)
+    for row in rows:
+        ws.append([row[h] for h in headers])
+    edge = Side(style="thin", color="DBEAFE")
+    for cells in ws.iter_rows():
+        for cell in cells:
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            cell.border = Border(left=edge, right=edge, top=edge, bottom=edge)
+            if cell.row == 1:
+                cell.fill = PatternFill("solid", fgColor="2563EB")
+                cell.font = Font(bold=True, color="FFFFFF")
+            else:
+                cell.fill = PatternFill("solid", fgColor="EFF6FF" if cell.row % 2 == 0 else "FFFFFF")
+                if cell.column == 3:
+                    cell.number_format = "0.00"
+        ws.row_dimensions[cells[0].row].height = 30 if cells[0].row == 1 else 26
+    for i, width in enumerate([14, 32, 28, 18, 23, 18, 23], 1):
+        ws.column_dimensions[get_column_letter(i)].width = width
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = ws.dimensions
+    output = BytesIO()
+    wb.save(output)
+    return output.getvalue()
 
 
 country = st.selectbox("국가 선택", list(TOURIST_DATA), key="road_country")
@@ -274,9 +309,15 @@ st.dataframe(rows, use_container_width=True, hide_index=True)
 st.write(f"**예상 종료 시각:** {now.strftime('%m/%d %H:%M')} · "
          f"**총 이동시간:** 약 {travel_seconds / 60:.0f}분 · "
          f"**총 관람시간:** {sum(stays.values())}분")
-st.download_button("📥 일정표 CSV 다운로드", csv_bytes(rows),
-                   file_name=f"{city}_{'도보' if profile == 'walk' else '자동차'}_여행일정표.csv",
-                   mime="text/csv")
+download_csv, download_xlsx = st.columns(2)
+with download_csv:
+    st.download_button("📥 일정표 CSV 다운로드", csv_bytes(rows),
+                       file_name=f"{city}_{'도보' if profile == 'walk' else '자동차'}_여행일정표.csv",
+                       mime="text/csv")
+with download_xlsx:
+    st.download_button("📥 일정표 엑셀 다운로드", xlsx_bytes(rows),
+                       file_name=f"{city}_{'도보' if profile == 'walk' else '자동차'}_여행일정표.xlsx",
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 with st.expander("📐 경로 계산에 사용한 알고리즘"):
     st.write("관광지 좌표로 실제 도로·보행로 이동거리와 이동시간 행렬을 조회합니다. "
              "출발지를 고정한 후 나머지 관광지의 모든 방문 순서를 순열로 생성하고, "
