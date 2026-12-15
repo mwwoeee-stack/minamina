@@ -344,6 +344,29 @@ def suitability_score(name, rain, low_temp, high_temp, wind=None):
     return max(0, min(100, score)), reasons
 
 
+# 날씨 기반 여행 준비물 추천 알고리즘
+# 여러 기상 조건을 독립적으로 검사하고 중복 준비물을 제거한다.
+def recommend_packing(rain, low, high, wind=None):
+    items = []
+    if rain is not None:
+        if rain >= 60:
+            items.extend(["우산", "방수 가방"])
+        elif rain >= 30:
+            items.append("접이식 우산")
+    if low is not None:
+        if low <= 0:
+            items.extend(["두꺼운 외투", "장갑", "목도리"])
+        elif low <= 10:
+            items.append("보온용 겉옷")
+    if high is not None and high >= 28:
+        items.extend(["물", "모자", "자외선 차단제"])
+    if wind is not None and wind >= 35:
+        items.append("방풍 재킷")
+    if low is not None and high is not None and high - low >= 10:
+        items.append("가벼운 겉옷")
+    return list(dict.fromkeys(items))
+
+
 # -------------------------
 # 관광지 검색 화면
 # -------------------------
@@ -551,6 +574,20 @@ try:
         "직접 정한 규칙으로 계산한 참고 점수입니다. 공식 관광 적합도나 "
         "방문 가능 여부를 의미하지 않습니다. 관광지 운영시간 및 휴관일은 별도 확인이 필요합니다."
     )
+    st.divider()
+    st.subheader("🎒 날씨 기반 여행 준비물 추천")
+    packing_items = recommend_packing(
+        today_rain,
+        daily["temperature_2m_min"][0],
+        daily["temperature_2m_max"][0],
+        current.get("wind_speed_10m")
+    )
+    st.caption("오늘의 현지 기온·강수확률 및 현재 풍속 기준")
+    if packing_items:
+        st.write("**추천 준비물:** " + ", ".join(packing_items))
+    else:
+        st.info("현재 확인된 기상 조건에 따른 추가 추천 준비물이 없습니다.")
+    st.caption("추천은 자체 설정한 참고 기준이며, 외출 전 최신 예보를 확인하세요.")
 except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as error:
     st.warning("현재 날씨 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.")
     st.caption(f"날씨 조회 오류: {error}")
