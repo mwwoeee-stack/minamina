@@ -1,5 +1,9 @@
+import streamlit as st
+import requests
+from PIL import Image
+from io import BytesIO
 
-    st.markdown("#### 📅 3일간 날씨 예보")
+st.markdown("#### 📅 3일간 날씨 예보")
     forecast_rows = []
     for i, date in enumerate(daily["time"]):
         rain = daily["precipitation_probability_max"][i]
