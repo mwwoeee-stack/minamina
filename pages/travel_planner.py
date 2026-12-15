@@ -149,22 +149,27 @@ def xlsx_bytes(rows):
 
 country = st.selectbox("국가 선택", list(TOURIST_DATA), key="road_country")
 city = st.selectbox("도시 선택", list(TOURIST_DATA[country]), key=f"road_city_{country}")
-# 선박 이동이 필요한 관광지는 도보·자동차 경로 탐색에서 제외한다.
-# 원본 관광지 데이터는 변경하지 않아 관광지 정보 탐색 기능은 유지된다.
+# 이동 수단별 접근 제한을 반영하며 원본 관광지 데이터는 유지한다.
 all_places = TOURIST_DATA[country][city]
-excluded_places = {"자유의 여신상"}
-places = {name: coords for name, coords in all_places.items()
-          if name not in excluded_places}
-
-if "자유의 여신상" in all_places:
-    st.info("자유의 여신상은 선박 이용이 필요한 섬 관광지이므로 "
-            "도보·자동차 경로 탐색 대상에서 제외됩니다. "
-            "관광지 정보는 관광지 탐색 페이지에서 확인할 수 있습니다.")
 mode = st.radio("이동 수단", list(PROFILES), horizontal=True)
 profile = PROFILES[mode]
+excluded_places = {"자유의 여신상", "알카트라즈섬"}
+if profile == "walk":
+    excluded_places.add("광안대교")
+places = {name: coords for name, coords in all_places.items()
+          if name not in excluded_places}
+for name in all_places:
+    if name not in excluded_places:
+        continue
+    if name == "광안대교":
+        st.info("광안대교는 일반 보행자 통행이 제한되어 도보 경로 탐색 대상에서 제외됩니다. 자동차 모드에서는 선택할 수 있습니다.")
+    else:
+        st.info(f"{name}은(는) 선박 이용이 필요한 섬 관광지이므로 "
+                "도보·자동차 경로 탐색 대상에서 제외됩니다. "
+                "관광지 정보는 관광지 탐색 페이지에서 확인할 수 있습니다.")
 selected = st.multiselect(
     "방문할 관광지 선택 (2곳 이상)", list(places),
-    default=list(places)[:3], key=f"road_places_v2_{country}_{city}",
+    default=list(places)[:3], key=f"road_places_v3_{country}_{city}_{profile}",
 )
 
 if len(selected) < 2:
