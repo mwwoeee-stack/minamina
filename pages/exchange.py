@@ -17,7 +17,7 @@ apply_design()
 st.title("💱 환율 조회 및 여행 경비 환산")
 st.caption(
     "최신 기준환율을 활용하여 여행 경비를 계산하고 "
-    "기간별 환율 변동을 확인합니다."
+    "기간별 환율 변동과 통계적 특성을 분석합니다."
 )
 
 # 국가별 통화 정보
@@ -32,7 +32,6 @@ CURRENCIES = {
 
 
 # 최신 기준환율 조회
-# 동일한 환율 데이터는 1시간 동안 저장하여 재사용한다.
 @st.cache_data(ttl=3600)
 def get_exchange_rate(currency):
 
@@ -105,6 +104,55 @@ def get_historical_rates(currency, start_date, end_date):
     ]
 
     return rows
+
+
+# 환율 통계 분석 함수
+def analyze_exchange_rates(df):
+
+    rates = df["환율 (원)"]
+
+    # 산술평균, 최댓값, 최솟값 계산
+    average_rate = rates.mean()
+    max_rate = rates.max()
+    min_rate = rates.min()
+
+    # 조회된 첫 번째 환율과 마지막 환율
+    first_rate = rates.iloc[0]
+    last_rate = rates.iloc[-1]
+
+    # 환율 변화량
+    change_amount = last_rate - first_rate
+
+    # 최초 환율을 기준으로 변화율 계산
+    # 비교할 데이터가 2개 이상일 때만 계산한다.
+    if len(rates) >= 2:
+        change_percent = (
+            (last_rate - first_rate)
+            / first_rate
+        ) * 100
+    else:
+        change_percent = None
+
+    # 최고 환율과 최저 환율이 기록된 날짜
+    max_date = df.loc[
+        rates.idxmax(), "날짜"
+    ].strftime("%Y-%m-%d")
+
+    min_date = df.loc[
+        rates.idxmin(), "날짜"
+    ].strftime("%Y-%m-%d")
+
+    return {
+        "average": average_rate,
+        "maximum": max_rate,
+        "minimum": min_rate,
+        "first": first_rate,
+        "last": last_rate,
+        "change_amount": change_amount,
+        "change_percent": change_percent,
+        "max_date": max_date,
+        "min_date": min_date
+    }
 
 
 # 여행 국가 선택
@@ -281,14 +329,13 @@ else:
             "날짜별 환율 데이터를 조회했습니다."
         )
 
-        # 환율 데이터를 데이터프레임으로 변환한다.
+        # 데이터프레임 변환 및 날짜순 정렬
         df = pd.DataFrame(historical_rates)
 
-        # 날짜를 날짜형 데이터로 변환하고 정렬한다.
         df["날짜"] = pd.to_datetime(df["날짜"])
-        df = df.sort_values("날짜")
+        df = df.sort_values("날짜").reset_index(drop=True)
 
-        # 환율 변동 그래프 시각화
+        # 환율 변동 그래프
         st.subheader("📈 기간별 환율 변동 그래프")
 
         st.caption(
@@ -308,6 +355,122 @@ else:
             "구매하는 데 필요한 원화가 증가하고, "
             "하락하면 필요한 원화가 감소합니다."
         )
+
+        st.divider()
+
+        # 환율 통계 분석
+        st.subheader("📊 환율 통계 및 변동 분석")
+
+        stats = analyze_exchange_rates(df)
+
+        st.caption(
+            f"{period} 동안 조회된 환율 데이터를 "
+            "바탕으로 통계적 특성을 분석합니다."
+        )
+
+        col1, col2 = st.columns(2)
+
+        col1.metric(
+            "평균 환율",
+            f"{stats['average']:,.4f}원"
+        )
+
+        col2.metric(
+            "기간 내 환율 변화율",
+            (
+                f"{stats['change_percent']:+.2f}%"
+                if stats["change_percent"] is not None
+                else "계산 불가"
+            )
+        )
+
+        col3, col4 = st.columns(2)
+
+        with col3:
+
+            st.metric(
+                "최고 환율",
+                f"{stats['maximum']:,.4f}원"
+            )
+
+            st.caption(
+                f"기록 날짜: {stats['max_date']}"
+            )
+
+        with col4:
+
+            st.metric(
+                "최저 환율",
+                f"{stats['minimum']:,.4f}원"
+            )
+
+            st.caption(
+                f"기록 날짜: {stats['min_date']}"
+            )
+
+        # 환율 변화량 및 분석 기준
+        st.write(
+            f"**기간 내 최초 환율:** "
+            f"{stats['first']:,.4f}원"
+        )
+
+        st.write(
+            f"**기간 내 마지막 환율:** "
+            f"{stats['last']:,.4f}원"
+        )
+
+        st.caption(
+            "실제 분석 기준: "
+            f"{df['날짜'].iloc[0]:%Y-%m-%d} ~ "
+            f"{df['날짜'].iloc[-1]:%Y-%m-%d}"
+        )
+
+        if stats["change_percent"] is not None:
+
+            st.write(
+                f"**환율 변화량:** "
+                f"{stats['change_amount']:+,.4f}원"
+            )
+
+        # 환율 변화 방향에 따른 분석 결과
+        change = stats["change_percent"]
+
+        if change is None:
+
+            st.info(
+                "환율 변화율을 계산하기에는 "
+                "조회된 데이터가 부족합니다."
+            )
+
+        elif change > 0:
+
+            st.warning(
+                f"조회 기간 동안 환율이 {change:.2f}% "
+                "상승했습니다. 동일한 현지 통화 금액을 "
+                "환전하는 데 필요한 원화가 증가했습니다."
+            )
+
+        elif change < 0:
+
+            st.success(
+                f"조회 기간 동안 환율이 {abs(change):.2f}% "
+                "하락했습니다. 동일한 현지 통화 금액을 "
+                "환전하는 데 필요한 원화가 감소했습니다."
+            )
+
+        else:
+
+            st.info(
+                "조회 기간의 최초 환율과 "
+                "마지막 환율이 동일합니다."
+            )
+
+        st.caption(
+            "과거 환율의 변화는 미래 환율을 "
+            "보장하지 않습니다."
+        )
+
+        st.divider()
 
         # 날짜별 환율 데이터 표
         st.subheader("📋 날짜별 환율 데이터")
