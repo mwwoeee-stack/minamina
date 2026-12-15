@@ -2,6 +2,7 @@
 import streamlit as st
 import requests
 import math
+import pandas as pd
 from datetime import date, timedelta
 
 st.set_page_config(
@@ -16,7 +17,7 @@ apply_design()
 st.title("💱 환율 조회 및 여행 경비 환산")
 st.caption(
     "최신 기준환율을 활용하여 여행 경비를 계산하고 "
-    "기간별 과거 환율을 확인합니다."
+    "기간별 환율 변동을 확인합니다."
 )
 
 # 국가별 통화 정보
@@ -30,10 +31,11 @@ CURRENCIES = {
 }
 
 
-# 외부 API를 활용한 최신 기준환율 조회
+# 최신 기준환율 조회
 # 동일한 환율 데이터는 1시간 동안 저장하여 재사용한다.
 @st.cache_data(ttl=3600)
 def get_exchange_rate(currency):
+
     url = (
         "https://api.frankfurter.dev/v2/rate/"
         f"{currency}/KRW"
@@ -52,8 +54,6 @@ def get_exchange_rate(currency):
 
 
 # 기간별 과거 환율 데이터 조회
-# 시작 날짜와 종료 날짜를 API에 전달한다.
-# 조회한 데이터를 날짜순으로 정렬하여 반환한다.
 @st.cache_data(ttl=3600)
 def get_historical_rates(currency, start_date, end_date):
 
@@ -81,6 +81,7 @@ def get_historical_rates(currency, start_date, end_date):
     history = {}
 
     for item in data:
+
         rate_date = date.fromisoformat(item["date"])
         historical_rate = float(item["rate"])
 
@@ -116,9 +117,12 @@ currency, currency_name = CURRENCIES[country]
 
 # 대한민국은 별도의 환율 조회가 필요하지 않다.
 if currency == "KRW":
+
     rate = 1.0
     rate_date = "동일 통화"
+
 else:
+
     try:
         rate, rate_date = get_exchange_rate(currency)
 
@@ -128,6 +132,7 @@ else:
         KeyError,
         TypeError
     ):
+
         st.error("환율 정보를 불러오지 못했습니다.")
         st.info("잠시 후 다시 시도해 주세요.")
         st.stop()
@@ -160,6 +165,7 @@ direction = st.radio(
 # 환율과 금액 사이의 비례 관계를 활용한다.
 # 원화 금액 = 현지 통화 금액 × 환율
 # 현지 통화 금액 = 원화 금액 ÷ 환율
+
 if direction == "현지 통화 → 원화":
 
     amount = st.number_input(
@@ -218,15 +224,12 @@ with st.expander("📐 환율 계산에 적용된 수학적 원리"):
 st.divider()
 
 
-# -------------------------
 # 기간별 과거 환율 조회
-# -------------------------
-
 st.subheader("📅 기간별 과거 환율 조회")
 
 st.caption(
-    "조회 기간을 선택하여 날짜별 기준환율을 "
-    "확인할 수 있습니다."
+    "조회 기간을 선택하여 날짜별 기준환율과 "
+    "환율 변화 추이를 확인할 수 있습니다."
 )
 
 if currency == "KRW":
@@ -238,7 +241,6 @@ if currency == "KRW":
 
 else:
 
-    # 사용자가 원하는 환율 조회 기간을 선택한다.
     PERIODS = {
         "최근 7일": 7,
         "최근 30일": 30,
@@ -253,7 +255,6 @@ else:
 
     days = PERIODS[period]
 
-    # 현재 날짜를 기준으로 조회 기간을 계산한다.
     end_date = date.today()
     start_date = end_date - timedelta(days=days - 1)
 
@@ -280,11 +281,46 @@ else:
             "날짜별 환율 데이터를 조회했습니다."
         )
 
+        # 환율 데이터를 데이터프레임으로 변환한다.
+        df = pd.DataFrame(historical_rates)
+
+        # 날짜를 날짜형 데이터로 변환하고 정렬한다.
+        df["날짜"] = pd.to_datetime(df["날짜"])
+        df = df.sort_values("날짜")
+
+        # 환율 변동 그래프 시각화
+        st.subheader("📈 기간별 환율 변동 그래프")
+
+        st.caption(
+            f"{currency} 1단위당 원화 환율의 변화"
+        )
+
+        st.line_chart(
+            df,
+            x="날짜",
+            y="환율 (원)",
+            color="#2563EB",
+            height=350
+        )
+
+        st.info(
+            "그래프가 상승하면 현지 통화 1단위를 "
+            "구매하는 데 필요한 원화가 증가하고, "
+            "하락하면 필요한 원화가 감소합니다."
+        )
+
+        # 날짜별 환율 데이터 표
+        st.subheader("📋 날짜별 환율 데이터")
+
         st.dataframe(
-            historical_rates,
+            df,
             use_container_width=True,
             hide_index=True,
             column_config={
+                "날짜": st.column_config.DateColumn(
+                    "날짜",
+                    format="YYYY-MM-DD"
+                ),
                 "환율 (원)": st.column_config.NumberColumn(
                     "환율 (원)",
                     format="%.4f"
