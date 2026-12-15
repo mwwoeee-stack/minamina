@@ -168,11 +168,14 @@ st.subheader("📌 추천 방문 순서")
 st.write(" → ".join(best_full))
 st.caption("총 이동시간 최소 기준으로 최적화합니다. 최단 거리 경로와는 다를 수 있습니다.")
 
-st.subheader("📏 구간별 실제 이동거리 및 시간")
+st.subheader("📏 구간별 도로 기반 이동거리 및 예상 소요시간")
+st.caption(f"선택한 이동 수단: {mode} | Geoapify 도로 데이터를 기반으로 계산한 예상 시간입니다.")
 for a_name, b_name in zip(best_full, best_full[1:]):
     d = distances[index[a_name]][index[b_name]]
     t = durations[index[a_name]][index[b_name]]
-    st.write(f"{a_name} → {b_name}: **{d / 1000:.2f} km · 약 {t / 60:.0f}분**")
+    time_text = "1분 미만" if t < 60 else f"약 {t / 60:.0f}분"
+    st.write(f"{a_name} → {b_name}: **{d / 1000:.2f} km · {time_text}**")
+st.caption("실시간 교통 상황, 신호 대기 및 주차 시간 등에 따라 실제 소요시간은 달라질 수 있습니다.")
 
 st.subheader("🗺️ 실제 도로·보행로 최적 경로 지도")
 center_lat = sum(places[name][0] for name in best) / len(best)
